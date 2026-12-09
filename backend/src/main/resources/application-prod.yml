@@ -86,4 +86,4 @@ app:
 # ─── Brevo API (used for sending emails via HTTP instead of SMTP) ────────────
 brevo:
   api:
-    key: ${BREVO_API_KEY}
+    key: ${BREVO_API_KEY:}

@@ -327,9 +327,17 @@ public class EmailServiceImpl implements EmailService {
         }
     }
 
-    // ── Internal send helper (now using Brevo's HTTP API instead of SMTP) ──────
+    // ── Internal send helper (Brevo HTTP API when configured, SMTP fallback) ───
 
     private void sendEmail(String to, String subject, String htmlBody) throws Exception {
+        if (brevoApiKey != null && !brevoApiKey.isBlank()) {
+            sendViaBrevo(to, subject, htmlBody);
+            return;
+        }
+        sendViaSmtp(to, subject, htmlBody);
+    }
+
+    private void sendViaBrevo(String to, String subject, String htmlBody) throws Exception {
         Map<String, Object> sender = new HashMap<>();
         sender.put("name", fromName);
         sender.put("email", fromEmail);
@@ -358,5 +366,15 @@ public class EmailServiceImpl implements EmailService {
         if (response.statusCode() >= 300) {
             throw new RuntimeException("Brevo API error " + response.statusCode() + ": " + response.body());
         }
+    }
+
+    private void sendViaSmtp(String to, String subject, String htmlBody) throws Exception {
+        MimeMessage message = mailSender.createMimeMessage();
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+        helper.setFrom(fromEmail, fromName);
+        helper.setTo(to);
+        helper.setSubject(subject);
+        helper.setText(htmlBody, true);
+        mailSender.send(message);
     }
 }
