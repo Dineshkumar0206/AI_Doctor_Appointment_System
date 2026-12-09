@@ -1,0 +1,44 @@
+name: Keep Backend & DB Alive
+
+on:
+  schedule:
+    # Runs every 5 minutes to prevent hosted backend & database from sleeping
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping Backend & Login Bot
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          BOT_EMAIL: ${{ secrets.BOT_EMAIL }}
+          BOT_PASSWORD: ${{ secrets.BOT_PASSWORD }}
+        run: |
+          if [ -z "$BACKEND_URL" ]; then
+            echo "BACKEND_URL secret is not set. Add it in GitHub -> Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+
+          BASE_URL="${BACKEND_URL%/}"
+
+          echo "1. Checking health endpoint..."
+          curl -fsS -m 30 "$BASE_URL/api/actuator/health" || echo "Health check returned non-2xx"
+
+          if [ -n "$BOT_EMAIL" ] && [ -n "$BOT_PASSWORD" ]; then
+            echo ""
+            echo "2. Performing bot login to keep DB active..."
+            STATUS=$(curl -sS -m 30 -o /tmp/login_resp.json -w "%{http_code}" \
+              -X POST "$BASE_URL/api/auth/login" \
+              -H "Content-Type: application/json" \
+              -d "{\"email\":\"$BOT_EMAIL\",\"password\":\"$BOT_PASSWORD\"}")
+            echo "Login HTTP status: $STATUS"
+            if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ]; then
+              cat /tmp/login_resp.json
+              exit 1
+            fi
+          else
+            echo "BOT_EMAIL / BOT_PASSWORD secrets not set; skipping login request (health check already ran)."
+          fi
